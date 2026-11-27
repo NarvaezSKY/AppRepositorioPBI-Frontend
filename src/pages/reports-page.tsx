@@ -1,26 +1,32 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
 import { Card } from "@heroui/react"
-import { ArrowUpRight, ExternalLink, FileBarChart, Plus } from "lucide-react"
+import { ExternalLink, FileBarChart, Pencil, Plus, Trash2 } from "lucide-react"
 import { Breadcrumbs } from "../components/breadcrumbs"
 import { getModuleIcon } from "@/presentation/icons/module-icons"
-import { useCatalogStore } from "@/store/catalog-store"
+import { useAuth } from "../context/auth-context"
+import { useCatalogStore, type Report } from "@/store/catalog-store"
 import { UploadModal } from "@/components/upload-modal"
 import { UploadReportForm } from "@/components/upload-report-form"
 
 export function ReportsPage() {
   const { moduleId } = useParams<{ moduleId: string }>()
+  const { user } = useAuth()
+  const isAdmin = user?.role === "admin"
   const modules = useCatalogStore((state) => state.modules)
   const modulesLoaded = useCatalogStore((state) => state.modulesLoaded)
   const reportsByModule = useCatalogStore((state) => state.reportsByModule)
   const reportsLoadedByModule = useCatalogStore((state) => state.reportsLoadedByModule)
   const isLoadingModules = useCatalogStore((state) => state.isLoadingModules)
   const isLoadingReports = useCatalogStore((state) => state.isLoadingReports)
+  const isUpdatingReports = useCatalogStore((state) => state.isUpdatingReports)
   const error = useCatalogStore((state) => state.error)
   const loadModules = useCatalogStore((state) => state.loadModules)
   const loadReportsByModule = useCatalogStore((state) => state.loadReportsByModule)
+  const deleteReport = useCatalogStore((state) => state.deleteReport)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [editingReport, setEditingReport] = useState<Report | null>(null)
 
   useEffect(() => {
     if (!modulesLoaded) {
@@ -47,6 +53,19 @@ export function ReportsPage() {
   const Icon = getModuleIcon(mod.id)
   const moduleReports = reportsByModule[mod.id] ?? []
 
+  const closeModal = () => {
+    setModalOpen(false)
+    setEditingReport(null)
+  }
+
+  const handleDelete = async (report: Report) => {
+    const confirmed = window.confirm(
+      `¿Eliminar el reporte "${report.title}"? Esta acción no se puede deshacer.`,
+    )
+    if (!confirmed) return
+    await deleteReport(report.id)
+  }
+
   return (
     <div>
       <Breadcrumbs items={[{ label: "Módulos", to: "/modulos" }, { label: mod.title }]} />
@@ -64,22 +83,29 @@ export function ReportsPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-        >
-          <Plus className="h-4 w-4" />
-          Nuevo reporte
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" />
+            Nuevo reporte
+          </button>
+        )}
       </header>
 
       <UploadModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Subir reporte"
+        open={modalOpen || Boolean(editingReport)}
+        onClose={closeModal}
+        title={editingReport ? "Editar reporte" : "Subir reporte"}
       >
-        <UploadReportForm moduleId={mod.id} onSuccess={() => setModalOpen(false)} />
+        <UploadReportForm
+          key={editingReport?.id ?? "new"}
+          moduleId={mod.id}
+          initialData={editingReport ?? undefined}
+          onSuccess={closeModal}
+        />
       </UploadModal>
 
       {error && (
@@ -100,12 +126,9 @@ export function ReportsPage() {
                     <FileBarChart className="h-5 w-5" />
                   </span>
                   <div className="flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-base font-bold tracking-tight">
-                        {report.title}
-                      </h2>
-                      <ArrowUpRight className="h-5 w-5 shrink-0 text-muted transition-colors group-hover:text-[var(--sena-green)]" />
-                    </div>
+                    <h2 className="pr-16 text-base font-bold tracking-tight">
+                      {report.title}
+                    </h2>
                     <p className="mt-1.5 text-sm leading-relaxed text-muted">
                       {report.description}
                     </p>
@@ -118,28 +141,60 @@ export function ReportsPage() {
               </Card>
             )
 
+            const actions = isAdmin && (
+              <div className="absolute right-3 top-3 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                <button
+                  type="button"
+                  aria-label={`Editar ${report.title}`}
+                  title="Editar reporte"
+                  disabled={isUpdatingReports}
+                  onClick={() => setEditingReport(report)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-foreground transition-colors hover:border-[var(--sena-green)] hover:text-[var(--sena-green)] disabled:opacity-50"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Eliminar ${report.title}`}
+                  title="Eliminar reporte"
+                  disabled={isUpdatingReports}
+                  onClick={() => void handleDelete(report)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-foreground transition-colors hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            )
+
+            const wrapperClass =
+              "group relative rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sena-green)]"
+
             if (report.directNavigate) {
               return (
-                <a
-                  key={report.id}
-                  href={report.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sena-green)]"
-                >
-                  {cardContent}
-                </a>
+                <div key={report.id} className={wrapperClass}>
+                  <a
+                    href={report.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block h-full"
+                  >
+                    {cardContent}
+                  </a>
+                  {actions}
+                </div>
               )
             }
 
             return (
-              <Link
-                key={report.id}
-                to={`/modulos/${mod.id}/reportes/${report.id}`}
-                className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sena-green)]"
-              >
-                {cardContent}
-              </Link>
+              <div key={report.id} className={wrapperClass}>
+                <Link
+                  to={`/modulos/${mod.id}/reportes/${report.id}`}
+                  className="block h-full"
+                >
+                  {cardContent}
+                </Link>
+                {actions}
+              </div>
             )
           })}
         </div>

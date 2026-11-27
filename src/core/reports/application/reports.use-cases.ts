@@ -12,3 +12,11 @@ export const getReportByIdUseCase = (repository: IReportsRepository) => {
 export const uploadReportUseCase = (repository: IReportsRepository) => {
   return repository.uploadReport
 }
+
+export const updateReportUseCase = (repository: IReportsRepository) => {
+  return repository.updateReport
+}
+
+export const deleteReportUseCase = (repository: IReportsRepository) => {
+  return repository.deleteReport
+}

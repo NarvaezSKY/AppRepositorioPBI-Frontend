@@ -16,8 +16,19 @@ const uploadReport: IReportsRepository["uploadReport"] = async (data) => {
   return response.data
 }
 
+const updateReport: IReportsRepository["updateReport"] = async (id, data) => {
+  const response = await axiosInstance.patch(`/reports/${id}`, data)
+  return response.data
+}
+
+const deleteReport: IReportsRepository["deleteReport"] = async (id) => {
+  await axiosInstance.delete(`/reports/${id}`)
+}
+
 export const reportsRepository: IReportsRepository = {
   getReports,
   getReportById,
-  uploadReport
+  uploadReport,
+  updateReport,
+  deleteReport
 }

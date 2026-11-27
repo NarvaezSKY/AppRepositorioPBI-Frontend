@@ -16,8 +16,19 @@ const uploadModule: IModulesRepository["uploadModule"] = async (data) => {
   return response.data
 }
 
+const updateModule: IModulesRepository["updateModule"] = async (id, data) => {
+  const response = await axiosInstance.patch(`/modules/${id}`, data)
+  return response.data
+}
+
+const deleteModule: IModulesRepository["deleteModule"] = async (id) => {
+  await axiosInstance.delete(`/modules/${id}`)
+}
+
 export const modulesRepository: IModulesRepository = {
   getModules,
   getModuleById,
-  uploadModule
+  uploadModule,
+  updateModule,
+  deleteModule
 }

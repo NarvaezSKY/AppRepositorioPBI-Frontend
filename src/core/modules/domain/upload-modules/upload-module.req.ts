@@ -3,3 +3,5 @@ export interface IPostModuleReq {
   description: string
   visibleToRoles?: string[]
 }
+
+export type IPatchModuleReq = Partial<IPostModuleReq>

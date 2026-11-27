@@ -1,25 +1,39 @@
 import { useEffect, useState } from "react"
-import { Navigate, useParams, useNavigate } from "react-router-dom"
+import { Navigate, useNavigate, useParams } from "react-router-dom"
 import { Button } from "@heroui/react"
-import { ExternalLink, Loader2, Maximize2, RefreshCw } from "lucide-react"
+import {
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from "lucide-react"
 import { Breadcrumbs } from "../components/breadcrumbs"
+import { useAuth } from "../context/auth-context"
 import { useCatalogStore } from "@/store/catalog-store"
+import { UploadModal } from "@/components/upload-modal"
+import { UploadReportForm } from "@/components/upload-report-form"
 
 export function ReportViewerPage() {
   const { moduleId, reportId } = useParams<{
     moduleId: string
     reportId: string
   }>()
-
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const isAdmin = user?.role === "admin"
+
   const modules = useCatalogStore((state) => state.modules)
   const modulesLoaded = useCatalogStore((state) => state.modulesLoaded)
   const reportById = useCatalogStore((state) => state.reportById)
   const isLoadingModules = useCatalogStore((state) => state.isLoadingModules)
   const isLoadingReports = useCatalogStore((state) => state.isLoadingReports)
+  const isUpdatingReports = useCatalogStore((state) => state.isUpdatingReports)
   const error = useCatalogStore((state) => state.error)
   const loadModules = useCatalogStore((state) => state.loadModules)
   const loadReportById = useCatalogStore((state) => state.loadReportById)
+  const deleteReport = useCatalogStore((state) => state.deleteReport)
 
   useEffect(() => {
     if (!modulesLoaded) {
@@ -46,6 +60,7 @@ export function ReportViewerPage() {
 
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+  const [editOpen, setEditOpen] = useState(false)
 
   if (!moduleId || !reportId) {
     return <Navigate to="/modulos" replace />
@@ -70,6 +85,15 @@ export function ReportViewerPage() {
   const openFullscreen = () => {
     const frame = document.getElementById("report-frame")
     frame?.requestFullscreen?.()
+  }
+
+  const handleDelete = async () => {
+    const confirmed = window.confirm(
+      `¿Eliminar el reporte "${report.title}"? Esta acción no se puede deshacer.`,
+    )
+    if (!confirmed) return
+    await deleteReport(report.id)
+    navigate(`/modulos/${mod.id}`, { replace: true })
   }
 
   return (
@@ -98,7 +122,31 @@ export function ReportViewerPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditOpen(true)}
+                isDisabled={isUpdatingReports}
+                className="gap-1.5"
+              >
+                <Pencil className="h-4 w-4" />
+                <span className="hidden sm:inline">Editar</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleDelete()}
+                isDisabled={isUpdatingReports}
+                className="gap-1.5 text-[var(--danger)]"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span className="hidden sm:inline">Eliminar</span>
+              </Button>
+            </>
+          )}
           <Button variant="outline" size="sm" onClick={handleReload} className="gap-1.5">
             <RefreshCw className="h-4 w-4" />
             <span className="hidden sm:inline">Recargar</span>
@@ -146,6 +194,18 @@ export function ReportViewerPage() {
         Reporte servido desde Power BI. Si no carga, verifica que el enlace esté
         publicado y que cuentes con los permisos requeridos.
       </p>
+
+      <UploadModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Editar reporte"
+      >
+        <UploadReportForm
+          moduleId={mod.id}
+          initialData={report}
+          onSuccess={() => setEditOpen(false)}
+        />
+      </UploadModal>
     </div>
   )
 }

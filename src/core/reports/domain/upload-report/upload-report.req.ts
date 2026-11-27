@@ -6,3 +6,11 @@ export interface IPostReportReq {
     module: string
     directnavigate?: boolean
 }
+
+export interface IPatchReportReq {
+    name?: string
+    description?: string | null
+    url?: string
+    module?: string
+    directnavigate?: boolean
+}

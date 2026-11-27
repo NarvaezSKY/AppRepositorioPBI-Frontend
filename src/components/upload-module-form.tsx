@@ -1,17 +1,23 @@
 import { useForm } from "react-hook-form"
-import { useCatalogStore } from "@/store/catalog-store"
+import { useCatalogStore, type Module } from "@/store/catalog-store"
 import type { IPostModuleReq } from "@/core/modules/domain/upload-modules"
 import { ROLE_OPTIONS } from "@/config/axios/config"
 
 interface Props {
   onSuccess: () => void
+  initialData?: Module
 }
 
-export function UploadModuleForm({ onSuccess }: Props) {
+export function UploadModuleForm({ onSuccess, initialData }: Props) {
   const uploadModule = useCatalogStore((state) => state.uploadModule)
-  const isLoading = useCatalogStore((state) => state.isLoadingModules)
+  const updateModule = useCatalogStore((state) => state.updateModule)
+  const isCreating = useCatalogStore((state) => state.isLoadingModules)
+  const isSaving = useCatalogStore((state) => state.isUpdatingModules)
   const storeError = useCatalogStore((state) => state.error)
   const clearError = useCatalogStore((state) => state.clearError)
+
+  const isEdit = Boolean(initialData)
+  const isLoading = isEdit ? isSaving : isCreating
 
   const {
     register,
@@ -19,15 +25,23 @@ export function UploadModuleForm({ onSuccess }: Props) {
     reset,
     formState: { errors },
   } = useForm<IPostModuleReq>({
-    defaultValues: { name: "", description: "", visibleToRoles: [] },
+    defaultValues: {
+      name: initialData?.title ?? "",
+      description: initialData?.description ?? "",
+      visibleToRoles: initialData?.visibleToRoles ?? [],
+    },
   })
 
   const onSubmit = async (data: IPostModuleReq) => {
     clearError()
-    await uploadModule(data)
+    if (initialData) {
+      await updateModule(initialData.id, data)
+    } else {
+      await uploadModule(data)
+    }
     // Only close if no store error was set
     if (!useCatalogStore.getState().error) {
-      reset()
+      if (!isEdit) reset()
       onSuccess()
     }
   }
@@ -111,7 +125,7 @@ export function UploadModuleForm({ onSuccess }: Props) {
           disabled={isLoading}
           className="rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity disabled:opacity-60 hover:opacity-90"
         >
-          {isLoading ? "Guardando…" : "Crear módulo"}
+          {isLoading ? "Guardando…" : isEdit ? "Guardar cambios" : "Crear módulo"}
         </button>
       </div>
     </form>

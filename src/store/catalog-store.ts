@@ -2,20 +2,24 @@
 import {
   getModulesUseCase,
   getModuleByIdUseCase,
-  uploadModuleUseCase
+  uploadModuleUseCase,
+  updateModuleUseCase,
+  deleteModuleUseCase,
 } from "@/core/modules/application/modules.use-cases"
 import { modulesRepository } from "@/core/modules/infrastructure/modules.repository"
 import {
   getReportsUseCase,
   getReportByIdUseCase,
-  uploadReportUseCase
+  uploadReportUseCase,
+  updateReportUseCase,
+  deleteReportUseCase,
 } from "@/core/reports/application/reports.use-cases"
 import { reportsRepository } from "@/core/reports/infrastructure/reports.repository"
 import type { IModule } from "@/core/modules/domain/get-modules/get-modules.res"
 import type { IReport } from "@/core/reports/domain/get-reports/get-reports.res"
 import { getErrorMessage } from "@/core/shared/errors/get-error-message"
-import { IPostModuleReq } from "@/core/modules/domain/upload-modules"
-import { IPostReportReq } from "@/core/reports/domain/upload-report"
+import type { IPostModuleReq, IPatchModuleReq } from "@/core/modules/domain/upload-modules"
+import type { IPostReportReq, IPatchReportReq } from "@/core/reports/domain/upload-report"
 
 // ── View models (mapeados desde los DTOs del backend) ───────────────────────
 export interface Module {
@@ -68,6 +72,10 @@ const getReportById = getReportByIdUseCase(reportsRepository)
 const uploadReport = uploadReportUseCase(reportsRepository)
 const uploadModule = uploadModuleUseCase(modulesRepository)
 const getModuleById = getModuleByIdUseCase(modulesRepository)
+const updateModuleApi = updateModuleUseCase(modulesRepository)
+const deleteModuleApi = deleteModuleUseCase(modulesRepository)
+const updateReportApi = updateReportUseCase(reportsRepository)
+const deleteReportApi = deleteReportUseCase(reportsRepository)
 
 // ── Store ────────────────────────────────────────────────────────────────────
 interface CatalogState {
@@ -78,12 +86,18 @@ interface CatalogState {
   reportsLoadedByModule: Record<string, boolean>
   isLoadingModules: boolean
   isLoadingReports: boolean
+  isUpdatingModules: boolean
+  isUpdatingReports: boolean
   error: string | null
   loadModules: () => Promise<void>
   loadReportsByModule: (moduleId: string) => Promise<void>
   loadReportById: (reportId: string) => Promise<void>
   uploadReport: (data: IPostReportReq) => Promise<void>
   uploadModule: (data: IPostModuleReq) => Promise<void>
+  updateModule: (id: string, data: IPatchModuleReq) => Promise<void>
+  deleteModule: (id: string) => Promise<void>
+  updateReport: (id: string, data: IPatchReportReq) => Promise<void>
+  deleteReport: (id: string) => Promise<void>
   clearError: () => void
 }
 
@@ -95,6 +109,8 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   reportsLoadedByModule: {},
   isLoadingModules: false,
   isLoadingReports: false,
+  isUpdatingModules: false,
+  isUpdatingReports: false,
   error: null,
 
   loadModules: async () => {
@@ -205,6 +221,124 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
       set({
         isLoadingModules: false,
         error: getErrorMessage(error, "No fue posible cargar el módulo"),
+      })
+    }
+  },
+
+  updateModule: async (id, data) => {
+    if (get().isUpdatingModules) return
+    set({ isUpdatingModules: true, error: null })
+    try {
+      const res = await updateModuleApi(id, data)
+      set((state) => {
+        const previous = state.modules.find((item) => item.id === id)
+        const updated: Module = {
+          id: res._id,
+          title: res.name,
+          description: res.description,
+          visibleToRoles: res.visibleToRoles ?? previous?.visibleToRoles,
+          reportCount: res.reportCount ?? previous?.reportCount ?? 0,
+        }
+        return {
+          modules: state.modules.map((item) => (item.id === id ? updated : item)),
+          isUpdatingModules: false,
+        }
+      })
+    } catch (error) {
+      set({
+        isUpdatingModules: false,
+        error: getErrorMessage(error, "No fue posible actualizar el módulo"),
+      })
+    }
+  },
+
+  deleteModule: async (id) => {
+    if (get().isUpdatingModules) return
+    set({ isUpdatingModules: true, error: null })
+    try {
+      await deleteModuleApi(id)
+      set((state) => {
+        const reportsByModule = { ...state.reportsByModule }
+        delete reportsByModule[id]
+        const reportById = Object.fromEntries(
+          Object.entries(state.reportById).filter(([, report]) => report.moduleId !== id),
+        )
+        return {
+          modules: state.modules.filter((item) => item.id !== id),
+          reportsByModule,
+          reportById,
+          isUpdatingModules: false,
+        }
+      })
+    } catch (error) {
+      set({
+        isUpdatingModules: false,
+        error: getErrorMessage(error, "No fue posible eliminar el módulo"),
+      })
+    }
+  },
+
+  updateReport: async (id, data) => {
+    if (get().isUpdatingReports) return
+    set({ isUpdatingReports: true, error: null })
+    try {
+      const res = await updateReportApi(id, data)
+      const updated = toReport(res)
+      const previousModuleId = get().reportById[id]?.moduleId
+      set((state) => {
+        const reportsByModule = { ...state.reportsByModule }
+        if (previousModuleId && previousModuleId !== updated.moduleId) {
+          reportsByModule[previousModuleId] = (reportsByModule[previousModuleId] ?? []).filter(
+            (item) => item.id !== id,
+          )
+        }
+        reportsByModule[updated.moduleId] = [
+          ...(reportsByModule[updated.moduleId] ?? []).filter((item) => item.id !== id),
+          updated,
+        ]
+        return {
+          reportById: { ...state.reportById, [id]: updated },
+          reportsByModule,
+          isUpdatingReports: false,
+        }
+      })
+      if (previousModuleId && previousModuleId !== updated.moduleId) {
+        void get().loadModules()
+      }
+    } catch (error) {
+      set({
+        isUpdatingReports: false,
+        error: getErrorMessage(error, "No fue posible actualizar el reporte"),
+      })
+    }
+  },
+
+  deleteReport: async (id) => {
+    if (get().isUpdatingReports) return
+    set({ isUpdatingReports: true, error: null })
+    try {
+      await deleteReportApi(id)
+      const deleted = get().reportById[id]
+      set((state) => {
+        const reportById = { ...state.reportById }
+        delete reportById[id]
+        const reportsByModule = Object.fromEntries(
+          Object.entries(state.reportsByModule).map(([moduleId, reports]) => [
+            moduleId,
+            reports.filter((item) => item.id !== id),
+          ]),
+        )
+        return {
+          reportById,
+          reportsByModule,
+          isUpdatingReports: false,
+        }
+      })
+      if (deleted) void get().loadModules()
+    } catch (error) {
+      set({
+        isUpdatingReports: false,
+        error: getErrorMessage(error, "No fue posible eliminar el reporte"),
       })
     }
   },

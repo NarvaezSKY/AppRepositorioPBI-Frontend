@@ -11,3 +11,11 @@ export const getModuleByIdUseCase = (repository: IModulesRepository) => {
 export const uploadModuleUseCase = (repository: IModulesRepository) => {
   return repository.uploadModule
 }
+
+export const updateModuleUseCase = (repository: IModulesRepository) => {
+  return repository.updateModule
+}
+
+export const deleteModuleUseCase = (repository: IModulesRepository) => {
+  return repository.deleteModule
+}

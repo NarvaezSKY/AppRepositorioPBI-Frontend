@@ -1,17 +1,23 @@
 import { useForm } from "react-hook-form"
-import { useCatalogStore } from "@/store/catalog-store"
+import { useCatalogStore, type Report } from "@/store/catalog-store"
 import type { IPostReportReq } from "@/core/reports/domain/upload-report"
 
 interface Props {
   moduleId: string
   onSuccess: () => void
+  initialData?: Report
 }
 
-export function UploadReportForm({ moduleId, onSuccess }: Props) {
+export function UploadReportForm({ moduleId, onSuccess, initialData }: Props) {
   const uploadReport = useCatalogStore((state) => state.uploadReport)
-  const isLoading = useCatalogStore((state) => state.isLoadingReports)
+  const updateReport = useCatalogStore((state) => state.updateReport)
+  const isCreating = useCatalogStore((state) => state.isLoadingReports)
+  const isSaving = useCatalogStore((state) => state.isUpdatingReports)
   const storeError = useCatalogStore((state) => state.error)
   const clearError = useCatalogStore((state) => state.clearError)
+
+  const isEdit = Boolean(initialData)
+  const isLoading = isEdit ? isSaving : isCreating
 
   const {
     register,
@@ -19,14 +25,24 @@ export function UploadReportForm({ moduleId, onSuccess }: Props) {
     reset,
     formState: { errors },
   } = useForm<IPostReportReq>({
-    defaultValues: { name: "", description: "", url: "", module: moduleId },
+    defaultValues: {
+      name: initialData?.title ?? "",
+      description: initialData?.description ?? "",
+      url: initialData?.url ?? "",
+      module: initialData?.moduleId ?? moduleId,
+      directnavigate: initialData?.directNavigate ?? false,
+    },
   })
 
   const onSubmit = async (data: IPostReportReq) => {
     clearError()
-    await uploadReport({ ...data, module: moduleId })
+    if (initialData) {
+      await updateReport(initialData.id, { ...data, module: initialData.moduleId })
+    } else {
+      await uploadReport({ ...data, module: moduleId })
+    }
     if (!useCatalogStore.getState().error) {
-      reset()
+      if (!isEdit) reset()
       onSuccess()
     }
   }
@@ -130,7 +146,7 @@ export function UploadReportForm({ moduleId, onSuccess }: Props) {
           disabled={isLoading}
           className="rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity disabled:opacity-60 hover:opacity-90"
         >
-          {isLoading ? "Guardando…" : "Subir reporte"}
+          {isLoading ? "Guardando…" : isEdit ? "Guardar cambios" : "Subir reporte"}
         </button>
       </div>
     </form>
