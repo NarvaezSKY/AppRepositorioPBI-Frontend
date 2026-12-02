@@ -54,7 +54,7 @@ function resolveModuleId(module: IReport["module"]): string {
   return typeof module === "string" ? module : module._id
 }
 
-function toReport(dto: IReport): Report {
+export function toReport(dto: IReport): Report {
   return {
     id: dto._id,
     moduleId: resolveModuleId(dto.module),
@@ -82,15 +82,18 @@ interface CatalogState {
   modules: Module[]
   reportsByModule: Record<string, Report[]>
   reportById: Record<string, Report>
+  globalReports: Report[]
   modulesLoaded: boolean
   reportsLoadedByModule: Record<string, boolean>
   isLoadingModules: boolean
   isLoadingReports: boolean
+  isSearchingGlobalReports: boolean
   isUpdatingModules: boolean
   isUpdatingReports: boolean
   error: string | null
-  loadModules: () => Promise<void>
-  loadReportsByModule: (moduleId: string) => Promise<void>
+  loadModules: (search?: string) => Promise<void>
+  loadReportsByModule: (moduleId: string, search?: string) => Promise<void>
+  loadGlobalReports: (search: string) => Promise<void>
   loadReportById: (reportId: string) => Promise<void>
   uploadReport: (data: IPostReportReq) => Promise<void>
   uploadModule: (data: IPostModuleReq) => Promise<void>
@@ -105,20 +108,30 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   modules: [],
   reportsByModule: {},
   reportById: {},
+  globalReports: [],
   modulesLoaded: false,
   reportsLoadedByModule: {},
   isLoadingModules: false,
   isLoadingReports: false,
+  isSearchingGlobalReports: false,
   isUpdatingModules: false,
   isUpdatingReports: false,
   error: null,
 
-  loadModules: async () => {
-    if (get().isLoadingModules) return
+  loadModules: async (search?: string) => {
+    const normalizedSearch = search?.trim()
+    if (get().isLoadingModules && !normalizedSearch) return
     set({ isLoadingModules: true, error: null })
     try {
-      const res = await getModules({ limit: 100 })
-      set({ modules: res.modules.map(toModule), modulesLoaded: true, isLoadingModules: false })
+      const res = await getModules({
+        limit: 100,
+        ...(normalizedSearch ? { search: normalizedSearch } : {}),
+      })
+      set({
+        modules: res.modules.map(toModule),
+        modulesLoaded: !normalizedSearch,
+        isLoadingModules: false,
+      })
     } catch (error) {
       set({
         isLoadingModules: false,
@@ -127,12 +140,18 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
     }
   },
 
-  loadReportsByModule: async (moduleId: string) => {
-    if (!moduleId || get().isLoadingReports) return
+  loadReportsByModule: async (moduleId: string, search?: string) => {
+    if (!moduleId) return
+    const normalizedSearch = search?.trim()
+    if (get().isLoadingReports && !normalizedSearch) return
     set({ isLoadingReports: true, error: null })
     try {
-      const res = await getReports({ limit: 100 })
-      const reports = res.reports.map(toReport).filter((r) => r.moduleId === moduleId)
+      const res = await getReports({
+        limit: 100,
+        moduleId,
+        ...(normalizedSearch ? { search: normalizedSearch } : {}),
+      })
+      const reports = res.reports.map(toReport)
 
       set((state) => ({
         reportsByModule: { ...state.reportsByModule, [moduleId]: reports },
@@ -140,13 +159,37 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
           (acc, r) => ({ ...acc, [r.id]: r }),
           { ...state.reportById },
         ),
-        reportsLoadedByModule: { ...state.reportsLoadedByModule, [moduleId]: true },
+        reportsLoadedByModule: {
+          ...state.reportsLoadedByModule,
+          [moduleId]: !normalizedSearch,
+        },
         isLoadingReports: false,
       }))
     } catch (error) {
       set({
         isLoadingReports: false,
         error: getErrorMessage(error, "No fue posible cargar los reportes"),
+      })
+    }
+  },
+
+  loadGlobalReports: async (search: string) => {
+    const normalizedSearch = search.trim()
+    if (!normalizedSearch) {
+      set({ globalReports: [], isSearchingGlobalReports: false })
+      return
+    }
+    set({ isSearchingGlobalReports: true, error: null })
+    try {
+      const res = await getReports({ limit: 100, search: normalizedSearch })
+      set({
+        globalReports: res.reports.map(toReport),
+        isSearchingGlobalReports: false,
+      })
+    } catch (error) {
+      set({
+        isSearchingGlobalReports: false,
+        error: getErrorMessage(error, "No fue posible buscar reportes"),
       })
     }
   },

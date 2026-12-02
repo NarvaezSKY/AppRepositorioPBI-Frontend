@@ -21,6 +21,7 @@ interface AuthState {
   user: AuthUser | null
   accessToken: string | null
   isAuthenticated: boolean
+  isHydrated: boolean
   isLoading: boolean
   error: string | null
   hydrateSession: () => void
@@ -33,16 +34,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   accessToken: null,
   isAuthenticated: false,
+  isHydrated: false,
   isLoading: false,
   error: null,
 
   hydrateSession: () => {
     const session = getStoredSession()
     if (!session) {
-      set({ user: null, accessToken: null, isAuthenticated: false })
+      set({ user: null, accessToken: null, isAuthenticated: false, isHydrated: true })
       return
     }
-    set({ user: session.user, accessToken: session.accessToken, isAuthenticated: true })
+    set({
+      user: session.user,
+      accessToken: session.accessToken,
+      isAuthenticated: true,
+      isHydrated: true,
+    })
   },
 
   login: async (email: string, password: string) => {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
 import { Card } from "@heroui/react"
-import { ExternalLink, FileBarChart, Pencil, Plus, Trash2 } from "lucide-react"
+import { ExternalLink, FileBarChart, Pencil, Plus, Search, Trash2, X } from "lucide-react"
 import { Breadcrumbs } from "../components/breadcrumbs"
 import { getModuleIcon } from "@/presentation/icons/module-icons"
 import { useAuth } from "../context/auth-context"
-import { useCatalogStore, type Report } from "@/store/catalog-store"
+import { useCatalogStore, toReport, type Report } from "@/store/catalog-store"
+import { reportsRepository } from "@/core/reports/infrastructure/reports.repository"
 import { UploadModal } from "@/components/upload-modal"
 import { UploadReportForm } from "@/components/upload-report-form"
 
@@ -27,6 +28,23 @@ export function ReportsPage() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingReport, setEditingReport] = useState<Report | null>(null)
+  const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [searchResults, setSearchResults] = useState<Report[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+
+  useEffect(() => {
+    setSearch("")
+    setDebouncedSearch("")
+    setSearchResults([])
+  }, [moduleId])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [search])
 
   useEffect(() => {
     if (!modulesLoaded) {
@@ -35,10 +53,38 @@ export function ReportsPage() {
   }, [loadModules, modulesLoaded])
 
   useEffect(() => {
-    if (moduleId && !reportsLoadedByModule[moduleId]) {
+    if (!moduleId) return
+    if (!debouncedSearch && !reportsLoadedByModule[moduleId]) {
       void loadReportsByModule(moduleId)
     }
-  }, [loadReportsByModule, moduleId, reportsLoadedByModule])
+  }, [debouncedSearch, loadReportsByModule, moduleId, reportsLoadedByModule])
+
+  useEffect(() => {
+    if (!moduleId || !debouncedSearch) {
+      setSearchResults([])
+      setIsSearching(false)
+      return
+    }
+    let cancelled = false
+    setIsSearching(true)
+    void reportsRepository
+      .getReports({ limit: 100, moduleId, search: debouncedSearch })
+      .then((res) => {
+        if (cancelled) return
+        setSearchResults(res.reports.map(toReport))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setSearchResults([])
+      })
+      .finally(() => {
+        if (cancelled) return
+        setIsSearching(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [debouncedSearch, moduleId, moduleId ? reportsByModule[moduleId] : undefined])
 
   if (!moduleId) return <Navigate to="/modulos" replace />
 
@@ -51,7 +97,9 @@ export function ReportsPage() {
   }
 
   const Icon = getModuleIcon(mod.id)
-  const moduleReports = reportsByModule[mod.id] ?? []
+  const canonicalReports = reportsByModule[mod.id] ?? []
+  const moduleReports = debouncedSearch ? searchResults : canonicalReports
+  const loadingReports = debouncedSearch ? isSearching : isLoadingReports
 
   const closeModal = () => {
     setModalOpen(false)
@@ -70,7 +118,7 @@ export function ReportsPage() {
     <div>
       <Breadcrumbs items={[{ label: "Módulos", to: "/modulos" }, { label: mod.title }]} />
 
-      <header className="mb-8 flex items-start justify-between gap-4">
+      <header className="mb-8 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="flex items-start gap-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--sena-green)]/12 text-[var(--sena-green)]">
             <Icon className="h-6 w-6" />
@@ -83,16 +131,40 @@ export function ReportsPage() {
           </div>
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo reporte
-          </button>
-        )}
+        <div className="flex w-full flex-col gap-3 md:w-auto md:min-w-[320px] md:items-end">
+          <div className="relative w-full md:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar reporte..."
+              aria-label="Buscar reporte"
+              className="w-full rounded-xl border border-border bg-surface py-2 pl-9 pr-9 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-[var(--sena-green)]"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--sena-green)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo reporte
+            </button>
+          )}
+        </div>
       </header>
 
       <UploadModal
@@ -114,8 +186,14 @@ export function ReportsPage() {
         </p>
       )}
 
-      {(isLoadingModules || isLoadingReports) && moduleReports.length === 0 ? (
+      {(isLoadingModules || loadingReports) && moduleReports.length === 0 ? (
         <p className="text-sm text-muted">Cargando reportes...</p>
+      ) : !loadingReports && moduleReports.length === 0 ? (
+        <p className="text-sm text-muted">
+          {debouncedSearch
+            ? `No se encontraron reportes para "${debouncedSearch}".`
+            : "No hay reportes en este módulo."}
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {moduleReports.map((report) => {
