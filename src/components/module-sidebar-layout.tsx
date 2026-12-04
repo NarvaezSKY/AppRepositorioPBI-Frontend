@@ -15,7 +15,21 @@ export function ModuleSidebarLayout() {
   const loadReportsByModule = useCatalogStore((state) => state.loadReportsByModule);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [isScrolling, setIsScrolling] = useState(false);
   const autoExpandedFor = useRef<string | null>(null);
+  const scrollTimeout = useRef<number | null>(null);
+
+  const handleScroll = () => {
+    setIsScrolling(true);
+    if (scrollTimeout.current) window.clearTimeout(scrollTimeout.current);
+    scrollTimeout.current = window.setTimeout(() => setIsScrolling(false), 700);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimeout.current) window.clearTimeout(scrollTimeout.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!modulesLoaded) {
@@ -49,11 +63,17 @@ export function ModuleSidebarLayout() {
   return (
     <div className="flex gap-6">
       <aside className="hidden w-72 shrink-0 lg:block">
-        <div className="sticky top-24 rounded-2xl border border-border bg-surface p-3">
-          <div className="mb-2 px-2 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+        <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col rounded-2xl border border-border bg-surface p-3">
+          <div className="mb-2 shrink-0 px-2 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
             Módulos
           </div>
-          <nav aria-label="Navegación de módulos y reportes" className="space-y-1">
+          <nav
+            aria-label="Navegación de módulos y reportes"
+            onScroll={handleScroll}
+            className={`sidebar-scroll min-h-0 flex-1 space-y-1 overflow-y-auto ${
+              isScrolling ? "is-scrolling" : ""
+            }`}
+          >
             {modules.map((mod) => {
               const Icon = getModuleIcon(mod.id);
               const isActiveModule = mod.id === moduleId;
@@ -124,7 +144,7 @@ export function ModuleSidebarLayout() {
               <p className="px-2 py-2 text-sm text-muted">No hay módulos.</p>
             )}
           </nav>
-          <div className="mt-3 border-t border-border pt-3">
+          <div className="mt-3 shrink-0 border-t border-border pt-3">
             <Link
               to="/modulos"
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"

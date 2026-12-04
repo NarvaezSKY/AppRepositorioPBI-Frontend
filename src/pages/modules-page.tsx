@@ -80,7 +80,7 @@ export function ModulesPage() {
           </div>
 
           <div className="flex w-full flex-col gap-3 md:w-auto md:min-w-[320px] md:items-end">
-            <div className="relative w-full md:w-80">
+            <div className="relative w-full md:w-96">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 type="search"
@@ -142,7 +142,7 @@ export function ModulesPage() {
             No se encontraron reportes para "{debouncedSearch}".
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {globalReports.map((report) => {
               const moduleName = moduleNameById.get(report.moduleId) ?? "Módulo";
               const cardContent = (
@@ -204,7 +204,7 @@ export function ModulesPage() {
       ) : !isLoadingModules && modules.length === 0 ? (
         <p className="text-sm text-muted">No hay módulos disponibles.</p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {modules.map((mod) => {
             const Icon = getModuleIcon(mod.id);
             return (
